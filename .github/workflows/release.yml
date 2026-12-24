@@ -1,0 +1,64 @@
+name: "Example Cxx Cmake Release"
+
+on:
+    push:
+        tags:
+            - "v*.*.*"
+
+permissions:
+    contents: write
+
+jobs:
+    changelog:
+        runs-on: ubuntu-latest
+        env:
+            CURRENT_TAG: ${{ github.ref_name }}
+        steps:
+            -   name: Checkout Code
+                uses: actions/checkout@v7
+                with:
+                    fetch-depth: 0
+
+            -   name: Generate Full Changelog
+                uses: orhun/git-cliff-action@v4
+                with:
+                    config: cliff.toml
+                    args: --verbose
+                env:
+                    OUTPUT: CHANGELOG.md
+                    GITHUB_REPO: ${{ github.repository }}
+
+            -   name: Commit Changelog
+                run: |
+                    git config user.name 'github-actions[bot]'
+                    git config user.email 'github-actions[bot]@users.noreply.github.com'
+                    git switch main
+                    git add CHANGELOG.md
+                    if git diff --cached --quiet; then
+                        echo "No changelog changes to commit"
+                    else
+                        git commit -m "chore(release-bot): prepare for release notes on ${CURRENT_TAG}"
+                        git push
+                    fi
+
+    release:
+        runs-on: ubuntu-latest
+        steps:
+            -   name: Checkout Code
+                uses: actions/checkout@v7
+                with:
+                    fetch-depth: 0
+
+            -   name: Generate Latest Release Notes
+                id: latest_release_notes
+                uses: orhun/git-cliff-action@v4
+                with:
+                    config: cliff.toml
+                    args: --latest --strip all
+                env:
+                    OUTPUT: CHANGELOG.txt
+
+            -   name: Create GitHub Release
+                uses: softprops/action-gh-release@v3
+                with:
+                    body_path: CHANGELOG.txt
